@@ -115,17 +115,12 @@ void show_progress(double fraction)
 }
 
 static void show_status(bool success) {
-    printf("----------------------\n");
-    if (success) printf("Success\n");
-    else printf("Failed\n");
-    printf("----------------------\n");
+    if (success) printf("Command Succeeded\n");
+    else printf("Command Failed\n");
 }
 
 static void show_cmd(char *cmd) {
-    printf("Calling system command\n");
-    printf("----------------------\n");
-    printf("%s\n", cmd);
-    printf("----------------------\n");
+    printf("Calling %s\n", cmd);
 }
 
 /* Call a system command and read the first string returned */
@@ -270,9 +265,11 @@ int main(int argc, char* argv[])
     
     
     // get a new partition UUID
+    printf("Getting UUID from src partition\n");
     get_string ("uuid | cut -f1 -d-", npuuid);
 
     // check the source has an msdos partition table
+    printf("Getting partition table from src\n");
     sprintf (buffer, "parted %s unit s print | tail -n +4 | head -n 1", src_dev);
     fp = popen (buffer, "r");
     if (fp == NULL) return 1;
@@ -291,8 +288,7 @@ int main(int argc, char* argv[])
     else
     CANCEL_CHECK;
 
-    printf("Preparing target...\n");
-    
+    printf("Preparing target...unmounting partitions on dest\n");
     // unmount any partitions on the target device
     for (n = 9; n >= 1; n--)
     {
@@ -301,6 +297,7 @@ int main(int argc, char* argv[])
     }
 
     // wipe the FAT on the target
+    printf("Preparing target...zeroing MBR on dest\n");
     if (sys_printf ("dd if=/dev/zero of=%s bs=512 count=1  >/dev/null 2>&1", dst_dev))
     {
         printf("Could not write to destination.\n");
@@ -309,12 +306,14 @@ int main(int argc, char* argv[])
     CANCEL_CHECK;
     
     // prepare temp mount points
+    printf("Creating temporary src and dest mount points\n");
     get_string ("mktemp -d", src_mnt);
     CANCEL_CHECK;
     get_string ("mktemp -d", dst_mnt);
     CANCEL_CHECK;
     
     // prepare the new FAT
+    printf("Preparing target msdos partition\n");
     if (sys_printf ("parted -s %s mklabel msdos", dst_dev))
     {
         printf("Could not create FAT.\n");
@@ -322,12 +321,12 @@ int main(int argc, char* argv[])
     }
     CANCEL_CHECK;
     
-    printf("Reading partitions...\n");
-
+    printf("Reading src partitions...\n");
     // read in the source partition table
     n = 0;
     sprintf (buffer, "parted %s unit s print | sed '/^ /!d'", src_dev);
     fp = popen (buffer, "r");
+    printf("Parsing src partition info into arrays of values\n");
     if (fp != NULL)
     {
         while (1)
@@ -347,9 +346,7 @@ int main(int argc, char* argv[])
     }
     CANCEL_CHECK;
     
-    printf("Preparing partitions...\n");
-    //show_progress(0.0);
-    
+    printf("Preparing partitions on dst...\n");
     // recreate the partitions on the target
     for (p = 0; p < n; p++)
     {
@@ -358,7 +355,7 @@ int main(int argc, char* argv[])
         {
             if (sys_printf ("parted -s %s -- mkpart extended %lds -1s", dst_dev, parts[p].start))
             {
-                printf("Could not create partition.\n");
+                printf("Could not create partition (1).\n");
                 return 1;
             }
         }
@@ -369,7 +366,7 @@ int main(int argc, char* argv[])
                 if (sys_printf ("parted -s %s -- mkpart %s %s %lds -1s", dst_dev,
                     parts[p].ptype, parts[p].ftype, parts[p].start))
                 {
-                    printf("Could not create partition.\n");
+                    printf("Could not create partition (2).\n");
                     return 1;
                 }
             }
@@ -378,7 +375,7 @@ int main(int argc, char* argv[])
                 if (sys_printf ("parted -s %s mkpart %s %s %lds %lds", dst_dev,
                     parts[p].ptype, parts[p].ftype, parts[p].start, parts[p].end))
                 {
-                    printf("Could not create partition.\n");
+                    printf("Could not create partition (3).\n");
                     return 1;
                 }
             }
@@ -386,14 +383,17 @@ int main(int argc, char* argv[])
         CANCEL_CHECK;
 
         // refresh the kernel partion table
+        printf("Refreshing kernal partition table\n");
         sys_printf("partprobe %s", dst_dev);
         CANCEL_CHECK;
 
         // get the UUID
+        printf("Getting the src UUID...\n");
         sprintf (buffer, "lsblk -o name,uuid %s | grep %s%d | tr -s \" \" | cut -d \" \" -f 2", src_dev, partition_name (src_dev, dev) + 5, parts[p].pnum);
         uid = get_string (buffer, uuid);
         if (uid)
         {
+            printf("Checking validity of UUID...\n");
             // sanity check the ID
             if (strlen (uuid) == 9)
             {
@@ -420,11 +420,13 @@ int main(int argc, char* argv[])
         }
 
         // get the label
+        printf("Getting partition label from src\n");
         sprintf (buffer, "lsblk -o name,label %s | grep %s%d | tr -s \" \" | cut -d \" \" -f 2", src_dev, partition_name (src_dev, dev) + 5, parts[p].pnum);
         lbl = get_string (buffer, res);
         if (!strlen (res)) lbl = 0;
 
         // get the partition UUID
+        printf("Getting partition UUID from src\n");
         sprintf (buffer, "blkid %s | rev | cut -f 2 -d ' ' | rev | cut -f 2 -d \\\"", src_dev);
         puid = get_string (buffer, puuid);
         if (!strlen (puuid)) puid = 0;
@@ -432,6 +434,7 @@ int main(int argc, char* argv[])
         // create file systems
         if (!strncmp (parts[p].ftype, "fat", 3))
         {
+            printf("Creating FAT filesystem on dest...\n");
             if (uid) sprintf (buffer, "mkfs.fat -i %s %s%d", uuid, partition_name (dst_dev, dev), parts[p].pnum);
             else sprintf (buffer, "mkfs.fat %s%d", partition_name (dst_dev, dev), parts[p].pnum);
 
@@ -443,19 +446,20 @@ int main(int argc, char* argv[])
                     sprintf (buffer, "mkfs.fat %s%d", partition_name (dst_dev, dev), parts[p].pnum);
                     if (sys_printf (buffer))
                     {
-                        printf("Could not create file system.\n");
+                        printf("Could not create FAT file system (1).\n");
                         return 1;
                     }
                 }
                 else
                 {
-                    printf("Could not create file system.\n");
+                    printf("Could not create FAT file system (2).\n");
                     return 1;
                 }
             }
 
             if (lbl) 
             {
+                printf("Setting label on dest FAT partition...\n");
                 sys_printf ("fatlabel %s%d %s >/dev/null 2>&1", partition_name (dst_dev, dev), parts[p].pnum, res);
             }
         }
@@ -463,6 +467,7 @@ int main(int argc, char* argv[])
 
         if (!strcmp (parts[p].ftype, "ext4"))
         {
+            printf("Creating ext4 filesystem on dest...\n");
             if (uid) sprintf (buffer, "mkfs.ext4 -F -U %s %s%d", uuid, partition_name (dst_dev, dev), parts[p].pnum);
             else sprintf (buffer, "mkfs.ext4 -F %s%d", partition_name (dst_dev, dev), parts[p].pnum);
 
@@ -474,30 +479,37 @@ int main(int argc, char* argv[])
                     sprintf (buffer, "mkfs.ext4 -F %s%d", partition_name (dst_dev, dev), parts[p].pnum);
                     if (sys_printf (buffer))
                     {
-                        printf("Could not create file system.\n");
+                        printf("Could not create ext4 file system (1).\n");
                         return 1;
                     }
                 }
                 else
                 {
-                    printf("Could not create file system.\n");
+                    printf("Could not create ext4 file system (2).\n");
                     return 1;
                 }
             }
 
-            if (lbl) sys_printf ("e2label %s%d %s", partition_name (dst_dev, dev), parts[p].pnum, res);
+            if (lbl) {
+                printf("Setting ext4 partition label on dest...\n");
+                sys_printf ("e2label %s%d %s", partition_name (dst_dev, dev), parts[p].pnum, res);
+            }
         }
         CANCEL_CHECK;
 
         // write the partition UUID
-        if (puid) sys_printf ("echo \"x\ni\n0x%s\nr\nw\n\" | fdisk %s", new_uuid ? npuuid : puuid, dst_dev);
+        if (puid) {
+            printf("Writing partition UUID on dest...\n");
+            sys_printf ("echo \"x\ni\n0x%s\nr\nw\n\" | fdisk %s", new_uuid ? npuuid : puuid, dst_dev);
+        }
 
         // set the flags        
         if (!strcmp (parts[p].flags, "lba"))
         {
+            printf("lba was set on src, setting on dest...\n");
             if (sys_printf ("parted -s %s set %d lba on", dst_dev, parts[p].pnum))
             {
-                printf("Could not set flags.\n");
+                printf("Could not set lba flag on dest. Exiting...\n");
                 return 1;
             }
         }
@@ -505,8 +517,8 @@ int main(int argc, char* argv[])
         {
             if (sys_printf ("parted -s %s set %d lba off", dst_dev, parts[p].pnum))
             {
-                printf("Could not set flags.\n");
-                return 1;
+                printf("Could not reset lba flag on dest.  Continuing...\n");
+                /*return 1;*/
             }
         }
         CANCEL_CHECK;
@@ -518,33 +530,41 @@ int main(int argc, char* argv[])
     //printf("\n");
     
     // do the copy for each partition
+    printf("Iterating through %d partitions...\n", n);
     for (p = 0; p < n; p++)
     {
         // don't try to copy extended partitions
-        if (!strcmp (parts[p].ptype, "extended")) continue;
+        if (!strcmp (parts[p].ptype, "extended")) {
+            printf("Skipping extended partition...\n");
+            continue;
+        }
 
         printf("\nCopying partition %d of %d...\n", p + 1, n);
         show_progress(0.0);
         
         // mount partitions
+        printf("Mounting partition %d on dest...\n", p+1);
         if (sys_printf ("mount %s%d %s", partition_name (dst_dev, dev), parts[p].pnum, dst_mnt))
         {
-            printf("\nCould not mount partition.\n");
+            printf("\nCould not mount dest partition. Exiting...\n");
             return 1;
         }
         CANCEL_CHECK;
+        printf("Mounting partition %d on src...\n", p+1);
         if (sys_printf ("mount %s%d %s", partition_name (src_dev, dev), parts[p].pnum, src_mnt))
         {
-            printf("\nCould not mount partition.\n");
+            printf("\nCould not mount src partition. Exiting...\n");
             return 1;
         }
         CANCEL_CHECK;
 
         // check there is enough space...
+        printf("Checking space in partition %d on src...\n", p+1);
         sprintf (buffer, "df %s | tail -n 1 | tr -s \" \" \" \" | cut -d ' ' -f 3", src_mnt);
         get_string (buffer, res);
         sscanf (res, "%ld", &srcsz);
 
+        printf("Checking space in partition %d on dest...\n", p+1);
         sprintf (buffer, "df %s | tail -n 1 | tr -s \" \" \" \" | cut -d ' ' -f 4", dst_mnt);
         get_string (buffer, res);
         sscanf (res, "%ld", &dstsz);
@@ -553,14 +573,16 @@ int main(int argc, char* argv[])
         {
             sys_printf ("umount %s", dst_mnt);
             sys_printf ("umount %s", src_mnt);
-            printf("\nInsufficient space. Backup aborted.\n");
+            printf("\nInsufficient space. Exiting...\n");
             return 1;
         }
 
         // start the copy itself in a new thread
+        printf("Creating copy thread...\n");
         pthread_create(&thread_id, NULL, copy_thread, NULL);
         
         // get the size to be copied
+        printf("Calculating progress update interval based on size to be copied...\n");
         sprintf (buffer, "du -s %s", src_mnt);
         get_string (buffer, res);
         sscanf (res, "%ld", &srcsz);
@@ -569,6 +591,7 @@ int main(int argc, char* argv[])
         else stime = 10;
 
         // wait for the copy to complete
+        printf("Calculate percent complete, then sleep for a while...\n");
         sprintf (buffer, "du -s %s", dst_mnt);
         while (copying)
         {
@@ -581,6 +604,7 @@ int main(int argc, char* argv[])
             CANCEL_CHECK;
         }
 
+        printf("Partition %d copying complete\n", p+1);
         pthread_join(thread_id, NULL);
         show_progress(1.0);
 
@@ -588,17 +612,20 @@ int main(int argc, char* argv[])
         if (puid && new_uuid)
         {
             // relevant files are dst_mnt/etc/fstab and dst_mnt/boot/cmdline.txt
+            printf("Updating cmdline.txt and fstab (if they exist on dest) with new UUID...\n");
             sys_printf ("if [ -e /%s/etc/fstab ] ; then sed -i s/%s/%s/g /%s/etc/fstab ; fi", dst_mnt, puuid, npuuid, dst_mnt);
             sys_printf ("if [ -e /%s/cmdline.txt ] ; then sed -i s/%s/%s/g /%s/cmdline.txt ; fi", dst_mnt, puuid, npuuid, dst_mnt);
         }
 
         // unmount partitions
+        printf("Unmounting dest partition...\n");
         if (sys_printf ("umount %s", dst_mnt))
         {
             printf("\nCould not unmount partition.\n");
             return 1;
         }
         CANCEL_CHECK;
+        printf("Unmounting src partition...\n");
         if (sys_printf ("umount %s", src_mnt))
         {
             printf("Could not unmount partition.\n");
@@ -610,5 +637,3 @@ int main(int argc, char* argv[])
     printf("\nCopy complete.\n");
     return 0;
 }
-
-
