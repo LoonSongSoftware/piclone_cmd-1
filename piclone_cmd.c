@@ -40,6 +40,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <math.h>
 #include <ctype.h>
 #include <dirent.h>
+#include <time.h>
 #include <pthread.h>
 
 /*---------------------------------------------------------------------------*/
@@ -217,6 +218,8 @@ int main(int argc, char* argv[])
     int opt;
     int dest_specified;
     
+    time_t start_time = time(NULL);
+
     new_uuid = 1;
     sprintf(src_dev, "/dev/mmcblk0");
     dest_specified = 0;
@@ -597,7 +600,7 @@ int main(int argc, char* argv[])
 
         pthread_join(thread_id, NULL);
         show_progress(1.0);
-        printf("Partition %d copying complete...\n", p+1);
+        printf("\n\nPartition %d copying complete...\n", p+1);
 
         // fix up relevant files if changing partition UUID
         if (puid && new_uuid)
@@ -625,6 +628,7 @@ int main(int argc, char* argv[])
         CANCEL_CHECK;
     }
 
-    printf("\nCopy complete.\n");
+    time_t end_time = time(NULL);
+    printf("\nCopy complete (after %d seconds).\n", end_time - start_time);
     return 0;
 }
