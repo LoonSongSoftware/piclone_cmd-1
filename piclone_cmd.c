@@ -629,6 +629,6 @@ int main(int argc, char* argv[])
     }
 
     time_t end_time = time(NULL);
-    printf("\nCopy complete (after %d seconds).\n", end_time - start_time);
+    printf("\nCopy complete (after %ld seconds).\n", end_time - start_time);
     return 0;
 }
