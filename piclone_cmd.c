@@ -114,6 +114,20 @@ void show_progress(double fraction)
     fflush(stdout);
 }
 
+static void show_status(bool success) {
+    printf("----------------------\n");
+    if (success) printf("Success\n");
+    else printf("Failed\n");
+    printf("----------------------\n");
+}
+
+static void show_cmd(char *cmd) {
+    printf("Calling system command\n");
+    printf("----------------------\n");
+    printf("%s\n", cmd);
+    printf("----------------------\n");
+}
+
 /* Call a system command and read the first string returned */
 
 static int get_string (char *cmd, char *name)
@@ -121,20 +135,28 @@ static int get_string (char *cmd, char *name)
     FILE *fp;
     char buf[64];
     int res;
-
+    show_cmd(cmd);
     name[0] = 0;
     fp = popen (cmd, "r");
-    if (fp == NULL) return 0;
+    if (fp == NULL) {
+        show_status(true);
+        return 0;
+    }
     if (fgets (buf, sizeof (buf) - 1, fp) == NULL)
     {
         pclose (fp);
+        show_status(true);
         return 0;
     }
     else
     {
         pclose (fp);
         res = sscanf (buf, "%s", name);
-        if (res != 1) return 0;
+        if (res != 1) {
+            show_status(true);
+            return 0;
+        }
+        show_status(false);
         return 1;
     }
 }
@@ -149,12 +171,14 @@ static int sys_printf (const char * format, ...)
 
     va_start (args, format);
     vsprintf (buffer, format, args);
+    show_cmd(buffer);
     fp = popen (buffer, "r");
     va_end (args);
     while (fgets(buffer, sizeof(buffer) - 1, fp) != NULL)
     {
         //printf(buffer);
     }
+    show_status(true);
     return pclose (fp);
 }
 

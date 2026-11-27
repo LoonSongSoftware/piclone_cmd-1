@@ -2,7 +2,8 @@ NAME = piclone_cmd
 OBJ = $(NAME).o
 LIBS = -lpthread
 CFLAGS = -Wall -g
-CC = aarch64-linux-gnu-gcc
+#CC = aarch64-linux-gnu-gcc
+CC = gcc
 EXTENSION = .c
 
 all: $(NAME)
