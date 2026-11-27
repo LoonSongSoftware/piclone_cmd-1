@@ -531,7 +531,6 @@ int main(int argc, char* argv[])
         }
 
         printf("\n\nCopying partition %d of %d...\n", p + 1, n);
-        show_progress(0.0);
         
         // mount partitions
         printf("Mounting partition %d on dest...\n", p+1);
@@ -584,6 +583,7 @@ int main(int argc, char* argv[])
         // wait for the copy to complete
         printf("Calculate percent complete, then sleep for a while...\n");
         sprintf (buffer, "du -s %s", dst_mnt);
+        show_progress(0.0);
         while (copying)
         {
             get_string (buffer, res);
